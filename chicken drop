@@ -1,256 +1,132 @@
--- Chicken Catch Game with Slow-Motion Power-Up
+import pygame
+import random
+import sys
 
-local chickenFace
-local backgroundImage
+# Initialize pygame
+pygame.init()
 
-local startx = {}
-local starty = {}
+# Screen settings
+WIDTH = 600
+HEIGHT = 500
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("Chicken Drop Game")
 
-local numberOfChickens = 5
-local chickenSpeed = 80
+# Colors
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+YELLOW = (255, 220, 0)
+GREEN = (50, 200, 50)
+RED = (255, 0, 0)
 
--- Game state
-local gameOver = false
+# Clock and font
+clock = pygame.time.Clock()
+font = pygame.font.SysFont(None, 36)
 
--- Power-up settings
-local powerup = {
-    x = 0,
-    y = 0,
-    radius = 22,
-    active = false,
-    respawnTimer = 0
-}
+# Chicken settings
+chicken_x = 275
+chicken_y = 420
+chicken_speed = 7
 
-local slowTimer = 0
-local slowDuration = 5       -- Slow effect lasts 5 seconds
-local slowMultiplier = 0.5   -- Chickens move at half speed
-local respawnDelay = 3       -- Wait 3 seconds before respawning
+# Egg settings
+egg_x = random.randint(20, WIDTH - 20)
+egg_y = 0
+egg_speed = 5
 
--------------------------------------------------
--- SPAWN POWER-UP
--------------------------------------------------
-local function spawnPowerup()
-    local screenWidth = love.graphics.getWidth()
-    local screenHeight = love.graphics.getHeight()
+# Score and lives
+score = 0
+lives = 3
 
-    -- Random static position within the screen
-    powerup.x = math.random(
-        powerup.radius,
-        screenWidth - powerup.radius
-    )
+running = True
+game_over = False
 
-    powerup.y = math.random(
-        powerup.radius,
-        screenHeight - powerup.radius
-    )
+while running:
 
-    powerup.active = true
-end
+    screen.fill(WHITE)
 
--------------------------------------------------
--- ACTIVATE POWER-UP
--------------------------------------------------
-local function activatePowerup()
-    powerup.active = false
-    powerup.respawnTimer = respawnDelay
+    # Events
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
 
-    -- Reset the duration if another power-up is collected
-    slowTimer = slowDuration
-end
+    if not game_over:
 
--------------------------------------------------
--- CHECK CHICKEN / POWER-UP COLLISION
--------------------------------------------------
-local function chickenHitsPowerup(i)
-    local chickenWidth = chickenFace:getWidth()
-    local chickenHeight = chickenFace:getHeight()
-    local r = powerup.radius
+        # Chicken movement
+        keys = pygame.key.get_pressed()
 
-    -- Bounding-box collision check
-    return startx[i] < powerup.x + r
-       and startx[i] + chickenWidth > powerup.x - r
-       and starty[i] < powerup.y + r
-       and starty[i] + chickenHeight > powerup.y - r
-end
+        if keys[pygame.K_LEFT] and chicken_x > 0:
+            chicken_x -= chicken_speed
 
--------------------------------------------------
--- LOAD
--------------------------------------------------
-function love.load()
-    chickenFace = love.graphics.newImage("chicken.png")
-    backgroundImage = love.graphics.newImage("bg.png")
+        if keys[pygame.K_RIGHT] and chicken_x < WIDTH - 50:
+            chicken_x += chicken_speed
 
-    math.randomseed(os.time())
+        # Move egg down
+        egg_y += egg_speed
 
-    -- Create the chickens
-    for i = 1, numberOfChickens do
-        startx[i] = math.random(
-            0,
-            love.graphics.getWidth() - chickenFace:getWidth()
+        # Draw chicken
+        pygame.draw.rect(
+            screen, YELLOW,
+            (chicken_x, chicken_y, 50, 40)
         )
 
-        starty[i] = -math.random(
-            chickenFace:getHeight(),
-            chickenFace:getHeight() * 2
+        # Draw egg
+        pygame.draw.ellipse(
+            screen, WHITE,
+            (egg_x, egg_y, 20, 30)
         )
-    end
-
-    -- Spawn the first power-up
-    spawnPowerup()
-end
-
--------------------------------------------------
--- MOUSE PRESS
--------------------------------------------------
-function love.mousepressed(x, y, button, istouch)
-    if button ~= 1 or gameOver then
-        return
-    end
-
-    -- Check whether the player clicked the power-up
-    if powerup.active then
-        local dx = x - powerup.x
-        local dy = y - powerup.y
-
-        if dx * dx + dy * dy <=
-           powerup.radius * powerup.radius then
-            activatePowerup()
-            return
-        end
-    end
-
-    -- Otherwise, check whether the player clicked a chicken
-    for i = 1, #startx do
-        if x >= startx[i]
-        and x <= startx[i] + chickenFace:getWidth()
-        and y >= starty[i]
-        and y <= starty[i] + chickenFace:getHeight() then
-
-            -- Send the chicken back above the screen
-            starty[i] = -math.random(
-                chickenFace:getHeight(),
-                chickenFace:getHeight() * 2
-            )
-
-            -- Stop after clicking one chicken
-            return
-        end
-    end
-end
-
--------------------------------------------------
--- UPDATE
--------------------------------------------------
-function love.update(dt)
-    if gameOver then
-        return
-    end
-
-    -- Update slow-motion timer
-    if slowTimer > 0 then
-        slowTimer = math.max(0, slowTimer - dt)
-    end
-
-    -- Respawn the power-up after it has been collected
-    if not powerup.active then
-        powerup.respawnTimer = powerup.respawnTimer - dt
-
-        if powerup.respawnTimer <= 0 then
-            spawnPowerup()
-        end
-    end
-
-    -- Determine current chicken speed
-    local currentSpeed = chickenSpeed
-
-    if slowTimer > 0 then
-        currentSpeed = chickenSpeed * slowMultiplier
-    end
-
-    -- Move chickens and check collisions
-    for i = 1, #starty do
-        starty[i] = starty[i] + currentSpeed * dt
-
-        -- A chicken can collect the power-up by touching it
-        if powerup.active and chickenHitsPowerup(i) then
-            activatePowerup()
-        end
-
-        -- Game ends if any chicken reaches the bottom
-        if starty[i] + chickenFace:getHeight()
-            >= love.graphics.getHeight() then
-            gameOver = true
-            return
-        end
-    end
-end
-
--------------------------------------------------
--- DRAW
--------------------------------------------------
-function love.draw()
-    love.graphics.draw(backgroundImage, 0, 0)
-
-    -- Draw chickens
-    for i = 1, #startx do
-        love.graphics.draw(chickenFace, startx[i], starty[i])
-    end
-
-    -- Draw the stationary power-up
-    if powerup.active then
-        -- Blue circle
-        love.graphics.setColor(0.1, 0.65, 1)
-        love.graphics.circle(
-            "fill",
-            powerup.x,
-            powerup.y,
-            powerup.radius
+        pygame.draw.ellipse(
+            screen, BLACK,
+            (egg_x, egg_y, 20, 30), 2
         )
 
-        -- White border
-        love.graphics.setColor(1, 1, 1)
-        love.graphics.circle(
-            "line",
-            powerup.x,
-            powerup.y,
-            powerup.radius
+        # Check if chicken catches egg
+        chicken_rect = pygame.Rect(
+            chicken_x, chicken_y, 50, 40
         )
 
-        -- Label
-        love.graphics.printf(
-            "SLOW",
-            powerup.x - powerup.radius,
-            powerup.y - 7,
-            powerup.radius * 2,
-            "center"
-        )
-    end
-
-    -- Show remaining slow-motion time
-    if slowTimer > 0 then
-        love.graphics.setColor(0.1, 0.65, 1)
-        love.graphics.print(
-            "SLOW MOTION: " .. math.ceil(slowTimer) .. "s",
-            10,
-            10
-        )
-    end
-
-    -- Restore normal drawing color
-    love.graphics.setColor(1, 1, 1)
-
-    -- Game-over screen
-    if gameOver then
-        love.graphics.setColor(1, 0.2, 0.2)
-
-        love.graphics.printf(
-            "GAME OVER!",
-            0,
-            love.graphics.getHeight() / 2,
-            love.graphics.getWidth(),
-            "center"
+        egg_rect = pygame.Rect(
+            egg_x, egg_y, 20, 30
         )
 
-        love.graphics.setColor(1, 1, 1)
-    end
-end
+        if chicken_rect.colliderect(egg_rect):
+            score += 1
+            egg_x = random.randint(20, WIDTH - 20)
+            egg_y = 0
+
+            egg_speed += 0.2
+
+        # Check if egg hits the ground
+        if egg_y > HEIGHT:
+            lives -= 1
+            egg_x = random.randint(20, WIDTH - 20)
+            egg_y = 0
+
+        # Display score and lives
+        score_text = font.render(
+            f"Score: {score}", True, BLACK
+        )
+        lives_text = font.render(
+            f"Lives: {lives}", True, RED
+        )
+
+        screen.blit(score_text, (10, 10))
+        screen.blit(lives_text, (480, 10))
+
+        # Game over
+        if lives <= 0:
+            game_over = True
+
+    else:
+        # Game over screen
+        text = font.render("GAME OVER!", True, RED)
+        final_score = font.render(
+            f"Final Score: {score}", True, BLACK
+        )
+        screen.blit(text, (210, 200))
+        screen.blit(final_score, (200, 250))
+
+    pygame.display.update()
+    clock.tick(60)
+
+pygame.quit()
+sys.exit()
+
